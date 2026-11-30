@@ -246,8 +246,8 @@ struct GuardCaffeinateButton: View {
 
     var body: some View {
         GuardHeaderIcon(
-            systemName: caffeinate.isActive ? "cup.and.saucer.fill" : "cup.and.saucer",
-            isActive: caffeinate.isActive || (caffeinate.isEnabled && !caffeinate.isActive),
+            systemName: (caffeinate.isActive || caffeinate.isEnabled) ? "cup.and.saucer.fill" : "cup.and.saucer",
+            isActive: caffeinate.isActive || caffeinate.isEnabled,
             activeColor: caffeinate.isActive ? nil : GuardInk.warning,
             help: help,
             accessibilityLabel: "防止休眠"
