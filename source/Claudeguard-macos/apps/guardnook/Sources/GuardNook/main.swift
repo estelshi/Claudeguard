@@ -97,7 +97,11 @@ host.registerBoard(
 host.defaultModule = GuardModule.moduleDescriptor.id
 
 DispatchQueue.main.async {
-    if !CommandLine.arguments.contains("--setup-only") { GuardRuntime.shared.startIfConfigured() }
+    if !CommandLine.arguments.contains("--setup-only") {
+        GuardRuntime.shared.startIfConfigured()
+        // Re-hold a leftover prevent-sleep preference before any window appears.
+        GuardCaffeinate.shared.restore()
+    }
     if !GuardSettings.isConfigured || CommandLine.arguments.contains("--configure") {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { GuardSetupWindow.show() }
     }

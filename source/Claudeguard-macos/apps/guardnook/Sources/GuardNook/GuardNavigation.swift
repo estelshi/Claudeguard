@@ -84,7 +84,8 @@ struct GuardTabTopBar: View {
             .padding(.leading, insets.leading)
         } trailing: {
             HStack(spacing: 12) {
-                NookKeepOpenButton()
+                GuardLauncherButton()
+                GuardCaffeinateButton()
                 NookSettingsButton()
             }
             .padding(.trailing, insets.trailing)
