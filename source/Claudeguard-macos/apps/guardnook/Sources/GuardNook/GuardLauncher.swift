@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A compact launcher: user-pinned apps at the top, then every installed
+/// A launcher: user-pinned apps at the top, then every installed
 /// application scanned from the usual application folders. Pins persist in
 /// UserDefaults. Each time the popover opens, the folders are scanned again
 /// off the main thread and the list is replaced when the scan finishes.
@@ -145,12 +145,15 @@ final class GuardLauncher: ObservableObject {
 
     /// Folders walked on each open. Hidden files are skipped; `.app` bundles
     /// are collected and not descended into, up to a modest depth.
-    private static let scanRoots: [URL] = [
-        URL(fileURLWithPath: "/Applications", isDirectory: true),
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true),
-        URL(fileURLWithPath: "/System/Applications", isDirectory: true),
-        URL(fileURLWithPath: "/System/Cryptexes/App/System/Applications", isDirectory: true),
-    ]
+    /// Built inside the nonisolated scan so the walk does not touch main-actor state.
+    nonisolated private static func scanRoots() -> [URL] {
+        [
+            URL(fileURLWithPath: "/Applications", isDirectory: true),
+            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true),
+            URL(fileURLWithPath: "/System/Applications", isDirectory: true),
+            URL(fileURLWithPath: "/System/Cryptexes/App/System/Applications", isDirectory: true),
+        ]
+    }
 
     private struct ScannedApp: Sendable {
         var id: String
@@ -180,7 +183,7 @@ final class GuardLauncher: ObservableObject {
         var seen = Set<String>()
         var found: [ScannedApp] = []
         let fm = FileManager.default
-        for root in scanRoots {
+        for root in scanRoots() {
             guard fm.fileExists(atPath: root.path) else { continue }
             collect(from: root, depth: 0, into: &found, seen: &seen, fm: fm)
         }
@@ -430,7 +433,7 @@ private struct GuardLauncherPopover: View {
             TextField("搜索", text: $launcher.query)
                 .guardField()
 
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if pinned.isEmpty && groups.isEmpty {
                         Text(emptyMessage(searching: searching))
@@ -453,20 +456,38 @@ private struct GuardLauncherPopover: View {
                                 row(item)
                             }
                         }
+                    } else if !pinned.isEmpty {
+                        // Keep the tall body filled while the first scan runs,
+                        // and when a search matches only 常用.
+                        Text(emptyMessage(searching: searching))
+                            .font(GuardFont.body)
+                            .foregroundStyle(GuardInk.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 4)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .padding(14)
-        .frame(width: 300)
-        .frame(maxHeight: 420, alignment: .top)
+        // A firm height is required: a macOS popover sizes to intrinsic
+        // content, and a ScrollView's minimum is 0, so the popover otherwise
+        // shrinks to 常用 and the full list gets no space.
+        .frame(width: 320, height: Self.popoverHeight)
         .background(GuardInk.panelTop)
         .presentationBackground(GuardInk.panelTop)
         .onAppear {
             launcher.query = ""
             launcher.rescan()
         }
+    }
+
+    /// Large enough to show a useful run of apps, capped so it stays on screen
+    /// below a top-trailing header button.
+    private static var popoverHeight: CGFloat {
+        let screen = NSScreen.main?.visibleFrame.height ?? 800
+        return min(520, max(460, (screen * 0.55).rounded()))
     }
 
     private func emptyMessage(searching: Bool) -> String {
